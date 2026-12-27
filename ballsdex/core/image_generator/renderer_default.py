@@ -49,6 +49,7 @@ HEALTH_CENTER = (454, 1744)  # middle of the health box
 ATTACK_CENTER = (990, 1744)  # middle of the attack box
 STATS_WIDTH = 320  # widest a number can be inside its box
 
+ABILITY_CENTER = 714  # horizontal middle of the ability box
 DESCRIPTION_BOTTOM = 1632  # lowest point the description can reach inside the ability box
 capacity_name_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityName.ttf"), 110)
 capacity_description_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityDescription.ttf"), 75)
@@ -86,11 +87,24 @@ def draw_stat(draw: ImageDraw.ImageDraw, center: tuple[int, int], value: int, co
     )
 
 
+def wrap_evenly(text: str, width: int) -> list[str]:
+    """Wrap text on as few lines as possible, with the lines as even as possible since they are centered."""
+    lines = textwrap.wrap(text, width)
+    longest_word = max(map(len, text.split()), default=0)
+    while width > max(10, longest_word):
+        width -= 1
+        narrower = textwrap.wrap(text, width)
+        if len(narrower) != len(lines):
+            break
+        lines = narrower
+    return lines
+
+
 def fit_description(text: str, top: int) -> tuple[list[str], ImageFont.FreeTypeFont, int]:
     """Wrap the description, shrinking it only when it would run out of the ability box."""
     for size in range(75, 38, -2):
         spacing = round(80 * size / 75)
-        lines = [line for part in text.splitlines() for line in textwrap.wrap(part, 32 * 75 // size)]
+        lines = [line for part in text.splitlines() for line in wrap_evenly(part, 32 * 75 // size)]
         if top + spacing * len(lines) <= DESCRIPTION_BOTTOM:
             break
     return lines, capacity_description_font.font_variant(size=size), spacing
@@ -181,16 +195,17 @@ def put_card_info(
         anchor="ls",
     )
 
-    cap_name = textwrap.wrap(f"Ability: {ball.capacity_name}", width=26)
+    cap_name = wrap_evenly(ball.capacity_name, 26)
 
     for i, line in enumerate(cap_name):
         draw.text(
-            (100, 1050 + 100 * i),
+            (ABILITY_CENTER, 1050 + 100 * i),
             line,
             font=capacity_name_font,
             fill=(230, 230, 230, 255),
             stroke_width=2,
             stroke_fill=(0, 0, 0, 255),
+            anchor="ma",
         )
 
     description_top = 1100 + 100 * len(cap_name)
@@ -200,11 +215,12 @@ def put_card_info(
 
     for i, line in enumerate(description_lines):
         draw.text(
-            (60, description_top + description_spacing * i),
+            (ABILITY_CENTER, description_top + description_spacing * i),
             line,
             font=description_font,
             stroke_width=1,
             stroke_fill=(0, 0, 0, 255),
+            anchor="ma",
         )
 
     draw_stat(draw, HEALTH_CENTER, ball_instance.health, BALL_HEALTH)

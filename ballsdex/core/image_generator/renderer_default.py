@@ -50,7 +50,7 @@ ATTACK_CENTER = (990, 1744)  # middle of the attack box
 STATS_WIDTH = 320  # widest a number can be inside its box
 
 ABILITY_CENTER = 714  # horizontal middle of the ability box
-ABILITY_BOTTOM = 1638  # bottom of the ability box
+ABILITY_MIDDLE = 1358  # vertical middle of the ability box, where the background symbols are
 DESCRIPTION_BOTTOM = 1632  # lowest point the description can reach inside the ability box
 capacity_name_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityName.ttf"), 110)
 capacity_description_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityDescription.ttf"), 75)
@@ -214,11 +214,10 @@ def put_card_info(
         ball.capacity_description, description_top
     )
     if description_lines:
-        # center the lines between the ability name and the bottom of the box
+        # center the lines on the middle of the box, but never over the ability name
         _, letter_top, _, letter_bottom = description_font.getbbox("H")
         text_height = description_spacing * (len(description_lines) - 1) + letter_bottom - letter_top
-        space_top = description_top - 35  # just under the ability name
-        centered_top = (space_top + ABILITY_BOTTOM - text_height) // 2 - letter_top
+        centered_top = ABILITY_MIDDLE - text_height // 2 - letter_top
         description_top = max(description_top, centered_top)
 
     for i, line in enumerate(description_lines):

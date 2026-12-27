@@ -17,7 +17,8 @@ SOURCES_PATH = Path(os.path.dirname(os.path.abspath(__file__)), "./src")
 
 CARD_SIZE = (1428, 2000)
 COLLECTION_CARD_CORNERS = ((34, 261), (1393, 992))
-BALL_HEALTH = (237, 115, 101, 255)
+BALL_HEALTH = (84, 190, 255, 255)  # KaijuDex: blue
+BALL_ATTACK = (255, 90, 90, 255)  # KaijuDex: red
 artwork_size = [b - a for a, b in zip(*COLLECTION_CARD_CORNERS)]
 
 GROUP_ICON_SIZE = 100
@@ -35,11 +36,11 @@ GROUP_ICON_MARGIN = 30
 # image viewer. There are options available to specify the ball or the special background,
 # use the "--help" flag to view all options.
 
-title_font = ImageFont.truetype(str(SOURCES_PATH / "ArsenicaTrial-Extrabold.ttf"), 170)
-capacity_name_font = ImageFont.truetype(str(SOURCES_PATH / "Bobby Jones Soft.otf"), 110)
-capacity_description_font = ImageFont.truetype(str(SOURCES_PATH / "OpenSans-Semibold.ttf"), 75)
-stats_font = ImageFont.truetype(str(SOURCES_PATH / "Bobby Jones Soft.otf"), 130)
-credits_font = ImageFont.truetype(str(SOURCES_PATH / "arial.ttf"), 40)
+title_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Title.ttf"), 170)
+capacity_name_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityName.ttf"), 110)
+capacity_description_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityDescription.ttf"), 75)
+stats_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Stats.ttf"), 130)
+credits_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Credits.ttf"), 40)
 
 credits_color_cache = {}
 
@@ -154,7 +155,7 @@ def put_card_info(
         (1120, 1670),
         str(ball_instance.attack),
         font=stats_font,
-        fill=(252, 194, 76, 255),
+        fill=BALL_ATTACK,
         stroke_width=1,
         stroke_fill=(0, 0, 0, 255),
         anchor="ra",

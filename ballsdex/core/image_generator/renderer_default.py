@@ -36,13 +36,40 @@ GROUP_ICON_MARGIN = 30
 # image viewer. There are options available to specify the ball or the special background,
 # use the "--help" flag to view all options.
 
-title_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Title.ttf"), 170)
+# KaijuDex: the title is a pixel font where size 15 * n makes every font pixel exactly n card pixels.
+# Only those sizes are used, so the name stays crisp whatever size it ends up at.
+TITLE_FONTS = [ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Title.ttf"), 15 * n) for n in range(11, 3, -1)]
+TITLE_LEFT = 50
+TITLE_CENTER = 117  # vertical middle of the name box
+TITLE_RIGHT = 1395  # right edge of a full width name box
+TITLE_RIGHT_SPECIAL = 1085  # special cards have art in the top right corner
+TITLE_RIGHT_ECONOMY = 1185  # the economy icon is pasted at x=1200
+
+DESCRIPTION_BOTTOM = 1632  # lowest point the description can reach inside the ability box
 capacity_name_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityName.ttf"), 110)
 capacity_description_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityDescription.ttf"), 75)
 stats_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Stats.ttf"), 130)
 credits_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Credits.ttf"), 40)
 
 credits_color_cache = {}
+
+
+def fit_title(text: str, right: int) -> ImageFont.FreeTypeFont:
+    """Return the biggest title font that keeps the name inside its box."""
+    for font in TITLE_FONTS:
+        if TITLE_LEFT + font.getlength(text) <= right:
+            return font
+    return TITLE_FONTS[-1]
+
+
+def fit_description(text: str, top: int) -> tuple[list[str], ImageFont.FreeTypeFont, int]:
+    """Wrap the description, shrinking it only when it would run out of the ability box."""
+    for size in range(75, 38, -2):
+        spacing = round(80 * size / 75)
+        lines = [line for part in text.splitlines() for line in textwrap.wrap(part, 32 * 75 // size)]
+        if top + spacing * len(lines) <= DESCRIPTION_BOTTOM:
+            break
+    return lines, capacity_description_font.font_variant(size=size), spacing
 
 
 def open_image(image_file: "ImageFieldFile") -> Image.Image:
@@ -114,7 +141,21 @@ def put_card_info(
     economy_icon = open_image(ball.cached_economy.icon) if ball.cached_economy else None
 
     draw = ImageDraw.Draw(image)
-    draw.text((50, 20), ball.short_name or ball.country, font=title_font, stroke_width=2, stroke_fill=(0, 0, 0, 255))
+
+    title = ball.short_name or ball.country
+    title_right = TITLE_RIGHT_SPECIAL if ball_instance.special_card else TITLE_RIGHT
+    if economy_icon:
+        title_right = min(title_right, TITLE_RIGHT_ECONOMY)
+    title_font = fit_title(title, title_right)
+    title_height = -title_font.getbbox("H", anchor="ls")[1]
+    draw.text(
+        (TITLE_LEFT, TITLE_CENTER + title_height // 2),
+        title,
+        font=title_font,
+        stroke_width=2,
+        stroke_fill=(0, 0, 0, 255),
+        anchor="ls",
+    )
 
     cap_name = textwrap.wrap(f"Ability: {ball.capacity_name}", width=26)
 
@@ -128,17 +169,16 @@ def put_card_info(
             stroke_fill=(0, 0, 0, 255),
         )
 
-    capacity_description_lines = (
-        wrapped_line
-        for newline in ball.capacity_description.splitlines()
-        for wrapped_line in textwrap.wrap(newline, 32)
+    description_top = 1100 + 100 * len(cap_name)
+    description_lines, description_font, description_spacing = fit_description(
+        ball.capacity_description, description_top
     )
 
-    for i, line in enumerate(capacity_description_lines):
+    for i, line in enumerate(description_lines):
         draw.text(
-            (60, 1100 + 100 * len(cap_name) + 80 * i),
+            (60, description_top + description_spacing * i),
             line,
-            font=capacity_description_font,
+            font=description_font,
             stroke_width=1,
             stroke_fill=(0, 0, 0, 255),
         )

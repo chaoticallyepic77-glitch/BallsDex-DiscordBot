@@ -45,12 +45,14 @@ TITLE_RIGHT = 1395  # right edge of a full width name box
 TITLE_RIGHT_SPECIAL = 1085  # special cards have art in the top right corner
 TITLE_RIGHT_ECONOMY = 1185  # the economy icon is pasted at x=1200
 
-STATS_BASELINE = 1779  # centers the numbers in their boxes
+HEALTH_CENTER = (454, 1744)  # middle of the health box
+ATTACK_CENTER = (990, 1744)  # middle of the attack box
+STATS_WIDTH = 320  # widest a number can be inside its box
 
 DESCRIPTION_BOTTOM = 1632  # lowest point the description can reach inside the ability box
 capacity_name_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityName.ttf"), 110)
 capacity_description_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityDescription.ttf"), 75)
-stats_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Title.ttf"), 15 * 7)  # same pixel font as the title
+stats_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Title.ttf"), 15 * 8)  # same pixel font as the title
 credits_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Credits.ttf"), 40)
 
 credits_color_cache = {}
@@ -62,6 +64,26 @@ def fit_title(text: str, right: int) -> ImageFont.FreeTypeFont:
         if TITLE_LEFT + font.getlength(text) <= right:
             return font
     return TITLE_FONTS[-1]
+
+
+def draw_stat(draw: ImageDraw.ImageDraw, center: tuple[int, int], value: int, color: tuple[int, int, int, int]):
+    """Draw a number in the middle of its box, shrinking it only if it has more than 5 digits."""
+    text = str(value)
+    for pixel in range(8, 3, -1):
+        font = stats_font.font_variant(size=15 * pixel)
+        width = font.getlength(text) - pixel  # the last digit ends with a one pixel gap
+        if width <= STATS_WIDTH:
+            break
+    height = -font.getbbox("0", anchor="ls")[1]
+    draw.text(
+        (round(center[0] - width / 2), round(center[1] + height / 2)),
+        text,
+        font=font,
+        fill=color,
+        stroke_width=1,
+        stroke_fill=(0, 0, 0, 255),
+        anchor="ls",
+    )
 
 
 def fit_description(text: str, top: int) -> tuple[list[str], ImageFont.FreeTypeFont, int]:
@@ -185,24 +207,8 @@ def put_card_info(
             stroke_fill=(0, 0, 0, 255),
         )
 
-    draw.text(
-        (320, STATS_BASELINE),
-        str(ball_instance.health),
-        font=stats_font,
-        fill=BALL_HEALTH,
-        stroke_width=1,
-        stroke_fill=(0, 0, 0, 255),
-        anchor="ls",
-    )
-    draw.text(
-        (1120, STATS_BASELINE),
-        str(ball_instance.attack),
-        font=stats_font,
-        fill=BALL_ATTACK,
-        stroke_width=1,
-        stroke_fill=(0, 0, 0, 255),
-        anchor="rs",
-    )
+    draw_stat(draw, HEALTH_CENTER, ball_instance.health, BALL_HEALTH)
+    draw_stat(draw, ATTACK_CENTER, ball_instance.attack, BALL_ATTACK)
     if settings.show_rarity:
         draw.text((1200, 50), str(ball.rarity), font=stats_font, stroke_width=2, stroke_fill=(0, 0, 0, 255))
     if cache_key in credits_color_cache:

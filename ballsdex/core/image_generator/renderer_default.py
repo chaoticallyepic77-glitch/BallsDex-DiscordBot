@@ -41,9 +41,7 @@ GROUP_ICON_MARGIN = 30
 TITLE_FONTS = [ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Title.ttf"), 15 * n) for n in range(11, 3, -1)]
 TITLE_LEFT = 50
 TITLE_CENTER = 117  # vertical middle of the name box
-TITLE_RIGHT = 1395  # right edge of a full width name box
-TITLE_RIGHT_SPECIAL = 1085  # special cards have art in the top right corner
-TITLE_RIGHT_ECONOMY = 1185  # the economy icon is pasted at x=1200
+TITLE_RIGHT = 1085  # every card's name box ends here, with art in the top right corner
 
 HEALTH_CENTER = (454, 1744)  # middle of the health box
 ATTACK_CENTER = (990, 1744)  # middle of the attack box
@@ -182,10 +180,7 @@ def put_card_info(
     draw = ImageDraw.Draw(image)
 
     title = ball.short_name or ball.country
-    title_right = TITLE_RIGHT_SPECIAL if ball_instance.special_card else TITLE_RIGHT
-    if economy_icon:
-        title_right = min(title_right, TITLE_RIGHT_ECONOMY)
-    title_font = fit_title(title, title_right)
+    title_font = fit_title(title, TITLE_RIGHT)
     title_height = -title_font.getbbox("H", anchor="ls")[1]
     draw.text(
         (TITLE_LEFT, TITLE_CENTER + title_height // 2),

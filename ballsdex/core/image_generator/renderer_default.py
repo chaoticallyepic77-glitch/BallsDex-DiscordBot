@@ -45,10 +45,12 @@ TITLE_RIGHT = 1395  # right edge of a full width name box
 TITLE_RIGHT_SPECIAL = 1085  # special cards have art in the top right corner
 TITLE_RIGHT_ECONOMY = 1185  # the economy icon is pasted at x=1200
 
+STATS_BASELINE = 1779  # centers the numbers in their boxes
+
 DESCRIPTION_BOTTOM = 1632  # lowest point the description can reach inside the ability box
 capacity_name_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityName.ttf"), 110)
 capacity_description_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityDescription.ttf"), 75)
-stats_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Stats.ttf"), 130)
+stats_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Title.ttf"), 15 * 7)  # same pixel font as the title
 credits_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Credits.ttf"), 40)
 
 credits_color_cache = {}
@@ -184,21 +186,22 @@ def put_card_info(
         )
 
     draw.text(
-        (320, 1670),
+        (320, STATS_BASELINE),
         str(ball_instance.health),
         font=stats_font,
         fill=BALL_HEALTH,
         stroke_width=1,
         stroke_fill=(0, 0, 0, 255),
+        anchor="ls",
     )
     draw.text(
-        (1120, 1670),
+        (1120, STATS_BASELINE),
         str(ball_instance.attack),
         font=stats_font,
         fill=BALL_ATTACK,
         stroke_width=1,
         stroke_fill=(0, 0, 0, 255),
-        anchor="ra",
+        anchor="rs",
     )
     if settings.show_rarity:
         draw.text((1200, 50), str(ball.rarity), font=stats_font, stroke_width=2, stroke_fill=(0, 0, 0, 255))

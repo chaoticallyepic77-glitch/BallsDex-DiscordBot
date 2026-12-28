@@ -5,7 +5,8 @@ import math
 import random
 import string
 from datetime import datetime
-from typing import TYPE_CHECKING
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import discord
 from discord.ui import ActionRow, Button, Item, MediaGallery, TextDisplay, TextInput, button
@@ -14,6 +15,7 @@ from django.utils import timezone
 from ballsdex.core.discord import Container, LayoutView, Modal
 from ballsdex.core.events import BallCaughtEvent, BallSpawnedEvent, dispatch
 from ballsdex.core.hooks import CatchMessageContext, CatchRollContext, PreCatchContext
+from ballsdex.core.image_generator.kaijudex import get_rarity_name, get_special_art
 from ballsdex.core.metrics import caught_balls
 from ballsdex.core.utils.formatting import format_command_mentions
 from ballsdex.core.utils.utils import can_mention
@@ -169,7 +171,7 @@ class BallSpawnView(LayoutView):
         a trade entry created). Use the `from_existing` constructor to use this.
     special: Special | None
         Force the spawned countryball to have a special event attached. If None, a random one will
-        be picked.
+        be picked when spawning.
     atk_bonus: int | None
         Force a specific attack bonus if set, otherwise random range defined in config.yml.
     hp_bonus: int | None
@@ -185,6 +187,8 @@ class BallSpawnView(LayoutView):
         self.caught = False
         self.ballinstance: BallInstance | None = None
         self.special: Special | None = None
+        # KaijuDex: the special event is picked when spawning, so the spawn art can match it
+        self.special_picked = False
         self.atk_bonus: int | None = None
         self.hp_bonus: int | None = None
         self.og_id: int
@@ -363,7 +367,16 @@ class BallSpawnView(LayoutView):
             source = string.ascii_uppercase + string.ascii_lowercase + string.ascii_letters
             return "".join(random.choices(source, k=15))
 
-        extension = self.model.wild_card.name.split(".")[-1]
+        if self.ballinstance:
+            special = self.ballinstance.specialcard
+        else:
+            if self.special is None and not self.special_picked:
+                self.special = self.get_random_special()
+            self.special_picked = True
+            special = self.special
+        spawn_art = get_special_art(self.model, special, spawn=True) or self.model.wild_card
+
+        extension = spawn_art.name.split(".")[-1]
         file_name = f"nt_{generate_random_name()}.{extension}"
         try:
             permissions = channel.permissions_for(channel.guild.me)
@@ -373,9 +386,7 @@ class BallSpawnView(LayoutView):
                 )
                 await self.build(spawn_message, file_name, channel.guild.id)
 
-                self.message = await channel.send(
-                    view=self, file=discord.File(self.model.wild_card.path, filename=file_name)
-                )
+                self.message = await channel.send(view=self, file=discord.File(spawn_art.path, filename=file_name))
                 dispatch(self.bot, BallSpawnedEvent(view=self, channel=channel))
                 return True
             else:
@@ -488,7 +499,7 @@ class BallSpawnView(LayoutView):
         # check if we can spawn cards with a special background
         special: Special | None = self.special
 
-        if not special:
+        if not special and not self.special_picked:
             special = self.get_random_special()
 
         roll = await self.bot.hooks.run(
@@ -565,9 +576,13 @@ class BallSpawnView(LayoutView):
         if self.ballinstance:
             text += f"This {settings.collectible_name} was dropped by <@{self.og_id}>\n"
 
+        # KaijuDex: write the rarity in front of the name
+        named_model = SimpleNamespace(
+            country=f"{get_rarity_name(self.model.rarity)} {self.model.country}", emoji_id=self.model.emoji_id
+        )
         caught_message = (
             settings.get_formatted_message(
-                category=PromptMessage.PromptType.CATCH, mention=mention, model=self.model, bot=self.bot
+                category=PromptMessage.PromptType.CATCH, mention=mention, model=cast(Ball, named_model), bot=self.bot
             )
             + " "
         )

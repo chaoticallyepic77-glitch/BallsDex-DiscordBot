@@ -7,6 +7,8 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageStat
 
 from settings.models import settings
 
+from . import kaijudex
+
 if TYPE_CHECKING:
     from django.db.models.fields.files import ImageFieldFile
 
@@ -127,6 +129,14 @@ def get_credit_color(image: Image.Image, region: tuple) -> tuple:
     return (0, 0, 0, 255) if brightness > 100 else (255, 255, 255, 255)
 
 
+def get_artwork(ball_instance: "BallInstance") -> "ImageFieldFile":
+    """Return the art for the card, using the one made for its special event if there is one."""
+    if not ball_instance.cached_variant:
+        if art := kaijudex.get_special_art(ball_instance.countryball, ball_instance.specialcard):
+            return art
+    return ball_instance.collection_card
+
+
 def draw_card_blackscreen(ball_instance: "BallInstance") -> tuple[Image.Image, dict[str, Any]]:
     image = Image.new(mode="RGB", size=(200, 200))
     return image, {"format": "webp"}
@@ -135,7 +145,7 @@ def draw_card_blackscreen(ball_instance: "BallInstance") -> tuple[Image.Image, d
 def draw_card_fullart(ball_instance: "BallInstance") -> tuple[Image.Image, dict[str, Any]]:
     ball = ball_instance.countryball
 
-    artwork = open_image(ball_instance.collection_card)
+    artwork = open_image(get_artwork(ball_instance))
     image = ImageOps.fit(artwork, CARD_SIZE)
     artwork.close()
     cache_key = f"variant-{ball_instance.cached_variant.pk}" if ball_instance.cached_variant else ball.country
@@ -152,11 +162,15 @@ def draw_card_default(ball_instance: "BallInstance") -> tuple[Image.Image, dict[
     else:
         image = open_image(ball.cached_regime.background)
 
-    collection_card = ball_instance.collection_card
+    name_box = kaijudex.get_name_box(image)
 
-    artwork = open_image(collection_card)
+    artwork = open_image(get_artwork(ball_instance))
     image.paste(ImageOps.fit(artwork, artwork_size), COLLECTION_CARD_CORNERS[0])  # pyright: ignore[reportArgumentType]
     artwork.close()
+
+    if name_box:
+        title = ball.short_name or ball.country
+        kaijudex.draw_name_box(image, name_box, TITLE_LEFT + fit_title(title, TITLE_RIGHT).getlength(title))
 
     return put_card_info(ball_instance, image, cache_key)
 
@@ -224,8 +238,22 @@ def put_card_info(
             anchor="ma",
         )
 
-    draw_stat(draw, HEALTH_CENTER, ball_instance.health, BALL_HEALTH)
-    draw_stat(draw, ATTACK_CENTER, ball_instance.attack, BALL_ATTACK)
+    kaijudex.draw_rarity_tag(image, ball.rarity)
+
+    bonuses = (
+        (ball_instance.health_bonus, settings.max_health_bonus),
+        (ball_instance.attack_bonus, settings.max_attack_bonus),
+    )
+    stats = ((HEALTH_CENTER, ball_instance.health, BALL_HEALTH), (ATTACK_CENTER, ball_instance.attack, BALL_ATTACK))
+    all_perfect = all(kaijudex.is_perfect(*bonus) for bonus in bonuses)
+    all_worst = all(kaijudex.is_worst(*bonus) for bonus in bonuses)
+    for (center, value, color), bonus in zip(stats, bonuses):
+        if all_worst:
+            kaijudex.draw_wilted_stat(image, center, value, STATS_WIDTH)
+        else:
+            draw_stat(draw, center, value, kaijudex.PERFECT_COLOR if kaijudex.is_perfect(*bonus) else color)
+        if all_perfect:
+            kaijudex.draw_sparkles(draw, center)
     if settings.show_rarity:
         draw.text((1200, 50), str(ball.rarity), font=stats_font, stroke_width=2, stroke_fill=(0, 0, 0, 255))
     # look only at the spot the credits are written on, every time, so new backgrounds always get the right color
@@ -234,12 +262,16 @@ def put_card_info(
         (30, 1870),
         # Modifying the line below is breaking the licence as you are removing credits
         # If you don't want to receive a DMCA, just don't
-        f"Created by El Laggron{special_credits}\nArtwork author: {ball_credits}",
+        credits_text := f"Created by El Laggron{special_credits}\nArtwork author: {ball_credits}",
         font=credits_font,
         fill=credits_color,
         stroke_width=0,
         stroke_fill=(255, 255, 255, 255),
     )
+
+    if ball_instance.pk:
+        credits_right = draw.textbbox((30, 1870), credits_text, font=credits_font)[2]
+        kaijudex.draw_id(image, f"#{ball_instance.pk:0X}", ball_instance.favorite, credits_color, credits_right)
 
     groups_with_icon = (group for group in ball.cached_groups if group.icon)
     for i, group in enumerate(groups_with_icon):

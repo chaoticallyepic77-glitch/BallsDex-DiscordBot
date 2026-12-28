@@ -3,7 +3,7 @@ import textwrap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageStat
 
 from settings.models import settings
 
@@ -55,7 +55,7 @@ capacity_description_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Abil
 stats_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Title.ttf"), 15 * 8)  # same pixel font as the title
 credits_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-Credits.ttf"), 40)
 
-credits_color_cache = {}
+CREDITS_REGION = (30, 1875, 800, 1955)  # where the credits are written
 
 
 def fit_title(text: str, right: int) -> ImageFont.FreeTypeFont:
@@ -123,8 +123,7 @@ def open_image(image_file: "ImageFieldFile") -> Image.Image:
 
 
 def get_credit_color(image: Image.Image, region: tuple) -> tuple:
-    image = image.crop(region)
-    brightness = sum(image.convert("L").getdata()) / image.width / image.height  # type: ignore
+    brightness = ImageStat.Stat(image.crop(region).convert("L")).mean[0]
     return (0, 0, 0, 255) if brightness > 100 else (255, 255, 255, 255)
 
 
@@ -229,11 +228,8 @@ def put_card_info(
     draw_stat(draw, ATTACK_CENTER, ball_instance.attack, BALL_ATTACK)
     if settings.show_rarity:
         draw.text((1200, 50), str(ball.rarity), font=stats_font, stroke_width=2, stroke_fill=(0, 0, 0, 255))
-    if cache_key in credits_color_cache:
-        credits_color = credits_color_cache[cache_key]
-    else:
-        credits_color = get_credit_color(image, (0, int(image.height * 0.8), image.width, image.height))
-        credits_color_cache[cache_key] = credits_color
+    # look only at the spot the credits are written on, every time, so new backgrounds always get the right color
+    credits_color = get_credit_color(image, CREDITS_REGION)
     draw.text(
         (30, 1870),
         # Modifying the line below is breaking the licence as you are removing credits

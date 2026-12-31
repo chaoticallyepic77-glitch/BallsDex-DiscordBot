@@ -576,14 +576,16 @@ class BallSpawnView(LayoutView):
         if self.ballinstance:
             text += f"This {settings.collectible_name} was dropped by <@{self.og_id}>\n"
 
-        # KaijuDex: write the rarity in front of the name
-        named_model = SimpleNamespace(
-            country=f"{get_rarity_name(self.model.rarity)} {self.model.country}", emoji_id=self.model.emoji_id
-        )
+        # KaijuDex: write the rarity in front of the name, outside of the bold if the name is bold
+        marker = "\0"
+        named_model = SimpleNamespace(country=f"{marker}{self.model.country}", emoji_id=self.model.emoji_id)
+        rarity = get_rarity_name(self.model.rarity).capitalize()
         caught_message = (
             settings.get_formatted_message(
                 category=PromptMessage.PromptType.CATCH, mention=mention, model=cast(Ball, named_model), bot=self.bot
             )
+            .replace(f"**{marker}", f"{rarity} **")
+            .replace(marker, f"{rarity} ")
             + " "
         )
 

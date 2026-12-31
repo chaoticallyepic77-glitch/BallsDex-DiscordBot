@@ -50,6 +50,7 @@ ATTACK_CENTER = (990, 1744)  # middle of the attack box
 STATS_WIDTH = 320  # widest a number can be inside its box
 
 ABILITY_CENTER = 714  # horizontal middle of the ability box
+ABILITY_NAME_WIDTH = 1260  # widest the ability name can be inside the ability box
 ABILITY_MIDDLE = 1358  # vertical middle of the ability box, where the background symbols are
 DESCRIPTION_BOTTOM = 1632  # lowest point the description can reach inside the ability box
 capacity_name_font = ImageFont.truetype(str(SOURCES_PATH / "KaijuDex-AbilityName.ttf"), 110)
@@ -99,6 +100,16 @@ def wrap_evenly(text: str, width: int) -> list[str]:
             break
         lines = narrower
     return lines
+
+
+def fit_ability_name(lines: list[str]) -> ImageFont.FreeTypeFont:
+    """Return the biggest font that keeps every line of the ability name inside the ability box."""
+    font = capacity_name_font
+    for size in range(110, 38, -2):
+        font = capacity_name_font.font_variant(size=size)
+        if max(map(font.getlength, lines), default=0) <= ABILITY_NAME_WIDTH:
+            break
+    return font
 
 
 def fit_description(text: str, top: int) -> tuple[list[str], ImageFont.FreeTypeFont, int]:
@@ -205,12 +216,14 @@ def put_card_info(
     )
 
     cap_name = wrap_evenly(ball.capacity_name, 26)
+    cap_name_font = fit_ability_name(cap_name)
+    cap_name_top = 1050 + round(capacity_name_font.size - cap_name_font.size) // 2
 
     for i, line in enumerate(cap_name):
         draw.text(
-            (ABILITY_CENTER, 1050 + 100 * i),
+            (ABILITY_CENTER, cap_name_top + 100 * i),
             line,
-            font=capacity_name_font,
+            font=cap_name_font,
             fill=(230, 230, 230, 255),
             stroke_width=2,
             stroke_fill=(0, 0, 0, 255),

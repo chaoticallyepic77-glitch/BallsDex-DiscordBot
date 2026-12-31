@@ -304,4 +304,5 @@ def put_card_info(
         image.paste(economy_icon, (1200, 30), mask=economy_icon)
         economy_icon.close()
 
-    return image, {"format": "WEBP"}
+    # method 2 saves 2 to 3 times faster than the default of 4, for files about 5% bigger
+    return image, {"format": "WEBP", "method": 2}

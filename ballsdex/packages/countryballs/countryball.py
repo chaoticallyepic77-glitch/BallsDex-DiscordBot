@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import random
@@ -16,6 +17,7 @@ from ballsdex.core.discord import Container, LayoutView, Modal
 from ballsdex.core.events import BallCaughtEvent, BallSpawnedEvent, dispatch
 from ballsdex.core.hooks import CatchMessageContext, CatchRollContext, PreCatchContext
 from ballsdex.core.image_generator.kaijudex import get_rarity_name, get_special_art
+from ballsdex.core.image_generator.spawn_art import get_spawn_file
 from ballsdex.core.metrics import caught_balls
 from ballsdex.core.utils.formatting import format_command_mentions
 from ballsdex.core.utils.utils import can_mention
@@ -376,17 +378,17 @@ class BallSpawnView(LayoutView):
             special = self.special
         spawn_art = get_special_art(self.model, special, spawn=True) or self.model.wild_card
 
-        extension = spawn_art.name.split(".")[-1]
-        file_name = f"nt_{generate_random_name()}.{extension}"
         try:
             permissions = channel.permissions_for(channel.guild.me)
             if permissions.attach_files and permissions.send_messages:
+                spawn_file, extension = await asyncio.to_thread(get_spawn_file, spawn_art.path)
+                file_name = f"nt_{generate_random_name()}.{extension}"
                 spawn_message = settings.get_formatted_message(
                     category=PromptMessage.PromptType.SPAWN, mention="", model=self.model, bot=self.bot
                 )
                 await self.build(spawn_message, file_name, channel.guild.id)
 
-                self.message = await channel.send(view=self, file=discord.File(spawn_art.path, filename=file_name))
+                self.message = await channel.send(view=self, file=discord.File(spawn_file, filename=file_name))
                 dispatch(self.bot, BallSpawnedEvent(view=self, channel=channel))
                 return True
             else:

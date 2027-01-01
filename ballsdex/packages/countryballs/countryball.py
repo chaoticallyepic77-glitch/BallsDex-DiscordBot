@@ -17,7 +17,7 @@ from ballsdex.core.discord import Container, LayoutView, Modal
 from ballsdex.core.events import BallCaughtEvent, BallSpawnedEvent, dispatch
 from ballsdex.core.hooks import CatchMessageContext, CatchRollContext, PreCatchContext
 from ballsdex.core.image_generator.kaijudex import get_rarity_name, get_special_art
-from ballsdex.core.image_generator.spawn_art import get_spawn_file
+from ballsdex.core.image_generator.spawn_art import ANIMATION_DELAY, get_spawn_file
 from ballsdex.core.metrics import caught_balls
 from ballsdex.core.utils.formatting import format_command_mentions
 from ballsdex.core.utils.utils import can_mention
@@ -123,7 +123,8 @@ class CountryballNamePrompt(Modal, title=f"Catch this {settings.collectible_name
         await interaction.followup.send(
             catch_message.content, allowed_mentions=discord.AllowedMentions(users=player.can_be_mentioned)
         )
-        await interaction.followup.edit_message(self.view.message.id, view=self.view)
+        async with self.view.edit_lock:
+            await interaction.followup.edit_message(self.view.message.id, view=self.view)
 
 
 class CatchRow(ActionRow["BallSpawnView"]):
@@ -194,6 +195,11 @@ class BallSpawnView(LayoutView):
         self.atk_bonus: int | None = None
         self.hp_bonus: int | None = None
         self.og_id: int
+        # KaijuDex: animated spawns start as a picture and switch to the animation later. The lock keeps
+        # that switch from overlapping with other edits of the message.
+        self.gallery: MediaGallery[LayoutView] | None = None
+        self.edit_lock = asyncio.Lock()
+        self.animation_task: asyncio.Task[None] | None = None
 
         self.catch_row = CatchRow(self)
         self.catch_button.label = settings.catch_button_label
@@ -209,7 +215,8 @@ class BallSpawnView(LayoutView):
         self.catch_button.disabled = True
         if self.message:
             try:
-                await self.message.edit(view=self)
+                async with self.edit_lock:
+                    await self.message.edit(view=self)
             except discord.HTTPException:
                 pass
         if self.ballinstance and not self.caught:
@@ -335,7 +342,8 @@ class BallSpawnView(LayoutView):
         """
         if spawn_message:
             self.add_item(TextDisplay(spawn_message))
-        self.add_item(MediaGallery(discord.MediaGalleryItem(f"attachment://{file_name}")))
+        self.gallery = MediaGallery(discord.MediaGalleryItem(f"attachment://{file_name}"))
+        self.add_item(self.gallery)
 
         tip_item: Item[LayoutView] | None = None
         if tip := await self.get_tip(guild_id):
@@ -347,6 +355,33 @@ class BallSpawnView(LayoutView):
         self.add_item(self.catch_row)
         if tip_item and settings.tip_position == Settings.TipPosition.BELOW_BUTTON:
             self.add_item(tip_item)
+
+    async def start_animation(self, path: str, file_name: str) -> None:
+        """
+        Wait a bit, then replace the picture of the spawn message with its animation.
+
+        Nothing happens if the countryball was caught or timed out in the meantime.
+
+        Parameters
+        ----------
+        path: str
+            The path of the animated file.
+        file_name: str
+            The name to give to the uploaded file.
+        """
+        await asyncio.sleep(ANIMATION_DELAY)
+        async with self.edit_lock:
+            if self.caught or self.is_finished() or self.gallery is None:
+                return
+            picture = self.gallery.items
+            try:
+                file = discord.File(path, filename=file_name)
+                self.gallery.items = [discord.MediaGalleryItem(f"attachment://{file_name}")]
+                await self.message.edit(view=self, attachments=[file])
+            except discord.HTTPException, OSError:
+                # the picture is still there, so the countryball can be caught as usual
+                self.gallery.items = picture
+                log.warning("Could not switch a spawn to its animation.", exc_info=True)
 
     async def spawn(self, channel: discord.TextChannel) -> bool:
         """
@@ -381,14 +416,17 @@ class BallSpawnView(LayoutView):
         try:
             permissions = channel.permissions_for(channel.guild.me)
             if permissions.attach_files and permissions.send_messages:
-                spawn_file, extension = await asyncio.to_thread(get_spawn_file, spawn_art.path)
-                file_name = f"nt_{generate_random_name()}.{extension}"
+                spawn_file = await asyncio.to_thread(get_spawn_file, spawn_art.path)
+                file_name = f"nt_{generate_random_name()}.{spawn_file.extension}"
                 spawn_message = settings.get_formatted_message(
                     category=PromptMessage.PromptType.SPAWN, mention="", model=self.model, bot=self.bot
                 )
                 await self.build(spawn_message, file_name, channel.guild.id)
 
-                self.message = await channel.send(view=self, file=discord.File(spawn_file, filename=file_name))
+                self.message = await channel.send(view=self, file=discord.File(spawn_file.file, filename=file_name))
+                if spawn_file.animated:
+                    animation_name = f"nt_{generate_random_name()}.{spawn_art.path.rsplit('.', 1)[-1]}"
+                    self.animation_task = asyncio.create_task(self.start_animation(spawn_art.path, animation_name))
                 dispatch(self.bot, BallSpawnedEvent(view=self, channel=channel))
                 return True
             else:

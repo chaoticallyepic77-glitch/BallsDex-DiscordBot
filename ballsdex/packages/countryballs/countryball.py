@@ -360,7 +360,7 @@ class BallSpawnView(LayoutView):
         """
         Wait a bit, then replace the picture of the spawn message with its animation.
 
-        Nothing happens if the countryball was caught or timed out in the meantime.
+        This also happens if the countryball was caught in the meantime, the button then stays disabled.
 
         Parameters
         ----------
@@ -371,7 +371,7 @@ class BallSpawnView(LayoutView):
         """
         await asyncio.sleep(ANIMATION_DELAY)
         async with self.edit_lock:
-            if self.caught or self.is_finished() or self.gallery is None:
+            if self.gallery is None:
                 return
             picture = self.gallery.items
             try:
